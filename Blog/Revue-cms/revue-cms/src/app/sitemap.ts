@@ -2,6 +2,10 @@ import type { MetadataRoute } from 'next';
 import { createServiceClient } from '@/lib/supabase/server';
 import { absoluteUrl } from '@/lib/utils';
 
+// Re-generate at most every 10 min so newly published posts appear in the
+// sitemap without a redeploy (mirrors the RSS feed's revalidate).
+export const revalidate = 600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createServiceClient();
 

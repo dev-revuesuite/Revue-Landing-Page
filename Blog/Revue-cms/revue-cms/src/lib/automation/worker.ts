@@ -46,16 +46,6 @@ function startOfTodayUtc(): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
 }
 
-function allowedPublishCountByNow(dailyTarget: number): number {
-  const now = new Date();
-  const secondsSinceMidnight =
-    now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
-  return Math.min(
-    dailyTarget,
-    Math.ceil((secondsSinceMidnight / 86400) * dailyTarget),
-  );
-}
-
 function jobToSheetRow(job: ContentJobRow): SheetRow {
   return {
     sourceKey: job.source_key,
@@ -432,18 +422,15 @@ export async function runReclaimTick(): Promise<ReclaimResult> {
   return { reclaimed, failed };
 }
 
-/** One automation tick: reclaim → sync → drip check → claim ONE pipeline step → execute. */
+/** One automation tick: reclaim → sync → claim ONE pipeline step → execute. */
 export async function runAutomationTick(): Promise<TickResult> {
-  const dailyTarget = envInt('DAILY_TARGET', 10);
-  const dailyCap = envInt('DAILY_CAP', 12);
+  const dailyCap = envInt('DAILY_CAP', 100);
 
   await runReclaimTick();
   const synced = await syncSheetToLedger();
   const publishedToday = await countPublishedToday();
 
   const capRemaining = Math.max(0, dailyCap - publishedToday);
-  const allowedNow = allowedPublishCountByNow(dailyTarget);
-  // Drip paces PUBLISHES through the day — never block generate/image (pipeline must keep moving).
   const allowNew = capRemaining > 0;
 
   const supabase = createServiceClient();
@@ -471,30 +458,18 @@ export async function runAutomationTick(): Promise<TickResult> {
 
   const job = claimed[0];
 
-  if (job.step === 'publishing') {
-    if (capRemaining <= 0) {
-      await markStepIdle(job.id, 'image_ready');
-      return {
-        synced,
-        claimed: 0,
-        published: 0,
-        retried: 0,
-        failed: 0,
-        skippedReason: `Daily cap reached (${dailyCap}) — publish deferred`,
-      };
-    }
-    if (publishedToday >= allowedNow) {
-      await markStepIdle(job.id, 'image_ready');
-      return {
-        synced,
-        claimed: 0,
-        published: 0,
-        retried: 0,
-        failed: 0,
-        skippedReason: `Drip pacing — ${publishedToday}/${allowedNow} publishes allowed by now (target ${dailyTarget}/day)`,
-      };
-    }
+  if (job.step === 'publishing' && capRemaining <= 0) {
+    await markStepIdle(job.id, 'image_ready');
+    return {
+      synced,
+      claimed: 0,
+      published: 0,
+      retried: 0,
+      failed: 0,
+      skippedReason: `Daily cap reached (${dailyCap}) — publish deferred`,
+    };
   }
+
   const alertFailures: FailureAlert[] = [];
   let published = 0;
   let retried = 0;
