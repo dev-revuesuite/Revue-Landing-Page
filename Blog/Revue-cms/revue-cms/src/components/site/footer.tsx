@@ -29,6 +29,7 @@ export function SiteFooter() {
             >
               Terms
             </a>
+            <Link href="/sitemap.xml" className="hover:text-ink">Sitemap</Link>
             <Link href="/rss.xml" className="hover:text-ink">RSS</Link>
             <a href="https://twitter.com/revuesuite" className="hover:text-ink">Twitter</a>
             <a href="https://linkedin.com/company/revuesuite" className="hover:text-ink">LinkedIn</a>
