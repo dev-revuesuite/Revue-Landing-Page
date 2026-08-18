@@ -28,7 +28,7 @@ export function InlineCTA() {
           <p className="headline-serif text-lg">Build with Revue</p>
           <p className="text-sm text-stone">A modern workspace built for creative agencies.</p>
         </div>
-        <a href="https://revuesuite.com/join-beta.html" className="btn-mock-dark shrink-0">
+        <a href="https://revuesuite.com" className="btn-mock-dark shrink-0">
           Join the beta →
         </a>
       </div>
