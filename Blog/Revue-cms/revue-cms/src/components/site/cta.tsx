@@ -29,7 +29,7 @@ export function InlineCTA() {
           <p className="text-sm text-stone">A modern workspace built for creative agencies.</p>
         </div>
         <a href="https://revuesuite.com" className="btn-mock-dark shrink-0">
-          Join the beta →
+          Visit Revue →
         </a>
       </div>
     </aside>
