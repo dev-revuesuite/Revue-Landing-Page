@@ -82,6 +82,13 @@ export default async function BlogIndex({
         <p className="dek-serif mx-auto mt-3.5 max-w-[580px] text-lg">
           Operations, client relationships, and what we&apos;re learning building Revue with studios around the world.
         </p>
+        <p className="mx-auto mt-3 max-w-[580px] text-sm text-stone">
+          We write about creative review, approvals, and quality checks.
+          <br />
+          <a href="https://www.revuesuite.com/" className="text-ink underline underline-offset-2 hover:no-underline">
+            Checkout Revue
+          </a>
+        </p>
         <form className="mx-auto mt-8 flex max-w-md justify-center md:hidden" action="/blog">
           <div className="relative w-full">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone" />

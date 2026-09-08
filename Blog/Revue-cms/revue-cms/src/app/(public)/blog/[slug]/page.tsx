@@ -238,6 +238,13 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">Written by</p>
                 <h3 className="mt-1 font-display text-xl font-bold">{author.name}</h3>
                 {author.bio && <p className="mt-2 text-sm text-muted-foreground">{author.bio}</p>}
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Revue is the company behind this journal.{' '}
+                  <a href="https://www.revuesuite.com/" className="text-ink underline underline-offset-2 hover:no-underline">
+                    See Revue
+                  </a>
+                  .
+                </p>
               </div>
             </div>
           </section>
