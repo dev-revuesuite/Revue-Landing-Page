@@ -4,7 +4,7 @@ import { absoluteUrl } from '@/lib/utils';
 import { generateArticle } from './generate';
 import { importFeaturedImageFromSheet } from './images';
 import { publishGeneratedPost } from './publish';
-import { hasMeaningfulContent, sanitizeArticleHtml } from './sanitize';
+import { assertArticleComplete, hasMeaningfulContent, sanitizeArticleHtml } from './sanitize';
 import {
   fetchPendingRows,
   sendFailureAlert,
@@ -248,6 +248,7 @@ async function runGenerateStep(job: ContentJobRow): Promise<{ outcome: 'advanced
     if (!hasMeaningfulContent(contentHtml)) {
       throw new Error('Generated article body is too short or empty after sanitization');
     }
+    assertArticleComplete(contentHtml);
 
     const draft: JobDraft = { article, contentHtml };
     const { error } = await supabase

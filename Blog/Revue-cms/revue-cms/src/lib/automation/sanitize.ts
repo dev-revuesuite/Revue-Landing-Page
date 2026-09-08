@@ -53,8 +53,38 @@ export function sanitizeArticleHtml(dirty: string | null | undefined): string {
   return sanitizeHtml(dirty, OPTIONS).trim();
 }
 
+function plainText(cleanHtml: string): string {
+  return cleanHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /** True when the cleaned HTML carries real, renderable text content. */
 export function hasMeaningfulContent(cleanHtml: string, minChars = 200): boolean {
-  const text = cleanHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  return text.length >= minChars;
+  return plainText(cleanHtml).length >= minChars;
+}
+
+const MIN_ARTICLE_WORDS = 800;
+
+/**
+ * Reject truncated Gemini output before it can be published.
+ * A finished article must include the required sections and not end mid-heading.
+ */
+export function assertArticleComplete(cleanHtml: string): void {
+  const text = plainText(cleanHtml);
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words < MIN_ARTICLE_WORDS) {
+    throw new Error(`Generated article is too short (${words} words) — likely truncated`);
+  }
+
+  const lower = cleanHtml.toLowerCase();
+  if (!lower.includes('where revue fits in')) {
+    throw new Error('Generated article is missing "Where Revue Fits In"');
+  }
+  if (!lower.includes('final thought')) {
+    throw new Error('Generated article is missing "Final Thought"');
+  }
+
+  const trimmed = cleanHtml.trim();
+  if (/<[a-z][^>]*$/i.test(trimmed) || /<h[23]>[^<]*$/i.test(trimmed)) {
+    throw new Error('Generated article HTML looks truncated');
+  }
 }
