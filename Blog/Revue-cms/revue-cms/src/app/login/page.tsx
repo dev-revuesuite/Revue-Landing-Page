@@ -1,6 +1,6 @@
 import { login } from './actions';
 import { Input, Label } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { LoginSubmitButton } from './submit-button';
 import Link from 'next/link';
 import { resolveLoginErrorMessage } from '@/lib/login-errors';
 export const metadata = { title: 'Sign in' };
@@ -72,9 +72,7 @@ export default async function LoginPage({
                 className="mt-1"
               />
             </div>
-            <Button type="submit" className="w-full pt-2">
-              Sign in
-            </Button>
+            <LoginSubmitButton />
           </form>
 
           <p className="mt-6 text-xs text-muted-foreground">
