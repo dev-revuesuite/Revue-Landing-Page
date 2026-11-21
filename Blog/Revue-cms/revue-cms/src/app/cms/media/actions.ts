@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { CMS_DELETE_BLOCKED_MESSAGE, isCmsAgentEmail } from "@/lib/cms-auth";
 import type { Media } from "@/lib/supabase/database.types";
 import { isAllowedImageFile, MAX_UPLOAD_LABEL, MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 
@@ -101,6 +102,7 @@ export async function deleteMedia(id: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+  if (isCmsAgentEmail(user.email)) return { error: CMS_DELETE_BLOCKED_MESSAGE };
 
   const { data: row, error: fetchErr } = await supabase
     .from("media")

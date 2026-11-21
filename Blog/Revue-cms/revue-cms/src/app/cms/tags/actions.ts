@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import slugify from "slugify";
 import { createClient } from "@/lib/supabase/server";
+import { CMS_DELETE_BLOCKED_MESSAGE, isCmsAgentEmail } from "@/lib/cms-auth";
 
 const TagSchema = z.object({
   id: z.string().uuid().optional(),
@@ -55,6 +56,7 @@ export async function deleteTag(id: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+  if (isCmsAgentEmail(user.email)) return { error: CMS_DELETE_BLOCKED_MESSAGE };
 
   const { error } = await supabase.from("tags").delete().eq("id", id);
   if (error) return { error: error.message };

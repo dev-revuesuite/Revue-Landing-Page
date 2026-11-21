@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { CMS_DELETE_BLOCKED_MESSAGE, isCmsAgentEmail } from '@/lib/cms-auth';
 import { slugify, calcReadingTime } from '@/lib/utils';
 
 const PostSchema = z.object({
@@ -165,6 +166,10 @@ export async function duplicatePost(id: string) {
 
 export async function deletePost(id: string) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+  if (isCmsAgentEmail(user.email)) return { error: CMS_DELETE_BLOCKED_MESSAGE };
+
   const { data: post } = await supabase.from('posts').select('slug').eq('id', id).single();
   await supabase.from('posts').delete().eq('id', id);
   revalidatePath('/cms/posts');

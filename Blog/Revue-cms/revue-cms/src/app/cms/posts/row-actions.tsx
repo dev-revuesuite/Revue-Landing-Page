@@ -56,7 +56,12 @@ export function PostRowActions({ id, slug, status }: { id: string; slug: string;
           <button
             disabled={isPending}
             onClick={() => {
-              if (confirm('Delete this post? This cannot be undone.')) start(() => deletePost(id));
+              if (confirm('Delete this post? This cannot be undone.')) {
+                start(async () => {
+                  const result = await deletePost(id);
+                  if (result?.error) alert(result.error);
+                });
+              }
             }}
             className="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
           >

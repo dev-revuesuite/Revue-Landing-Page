@@ -1,7 +1,7 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { getHeaderCategories } from '@/lib/blog-nav';
-import { BrandMark } from '@/components/site/brand-mark';
 
 export async function SiteHeader() {
   const categories = await getHeaderCategories();
@@ -10,9 +10,15 @@ export async function SiteHeader() {
     <header className="border-b border-mist bg-paper">
       <div className="mx-auto flex max-w-[1200px] items-center justify-between px-7 py-3.5">
         <div className="flex items-center gap-7">
-          <a href="https://www.revuesuite.com/" className="flex items-center gap-2 text-ink no-underline">
-            <BrandMark />
-            <span className="text-[15px] font-medium">Revue</span>
+          <a href="https://www.revuesuite.com/" className="flex items-center text-ink no-underline">
+            <Image
+              src="/Artboard_5-welcome-140.png"
+              alt="Revue"
+              width={140}
+              height={40}
+              className="h-7 w-auto"
+              priority
+            />
           </a>
           <nav className="hidden items-center gap-5 text-[13px] text-slate md:flex">
             {categories.map((c) => (

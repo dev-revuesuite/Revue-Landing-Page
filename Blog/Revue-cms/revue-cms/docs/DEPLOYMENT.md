@@ -64,6 +64,8 @@ where email = 'admin@revuesuite.com';
 
 Only `ALLOWED_CMS_EMAIL` can access `/cms`. Other Supabase Auth users get “not authorized” even with a valid password.
 
+**Automation login (optional)**: to let an agent sign in, add its Supabase Auth user and set `CMS_AGENT_EMAIL` (comma-separated for several). Agent logins can create, edit and publish, but the CMS refuses their deletes (posts, categories, tags, media).
+
 ## 5. Local development
 
 ```bash
