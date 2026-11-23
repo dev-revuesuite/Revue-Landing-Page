@@ -36,7 +36,7 @@ export default async function CmsLayout({ children }: { children: React.ReactNod
   ]);
 
   return (
-    <div className="flex min-h-screen bg-journal text-ink">
+    <div className="min-h-screen bg-journal text-ink md:flex">
       <CmsSidebar
         userName={profile?.full_name ?? null}
         userEmail={profile?.email ?? user.email ?? null}
@@ -47,7 +47,8 @@ export default async function CmsLayout({ children }: { children: React.ReactNod
           tags: tags ?? 0,
         }}
       />
-      <main className="min-w-0 flex-1 overflow-x-hidden">{children}</main>
+      {/* overflow-x-clip (not hidden) so sticky headers inside pages still stick. */}
+      <main className="min-w-0 flex-1 overflow-x-clip">{children}</main>
     </div>
   );
 }

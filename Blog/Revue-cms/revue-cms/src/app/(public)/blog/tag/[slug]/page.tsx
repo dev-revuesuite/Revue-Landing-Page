@@ -1,15 +1,20 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createAnonClient } from '@/lib/supabase/server';
 import { buildMetadata } from '@/lib/seo';
 import { formatDate, featuredImageAlt } from '@/lib/utils';
 
 export const revalidate = 300;
 
+// Rendered on first visit, then cached. The cookie-free client keeps these pages cacheable.
+export async function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const supabase = await createClient();
+  const supabase = createAnonClient();
   const { data: tag } = await supabase.from('tags').select('*').eq('slug', slug).single();
   if (!tag) return {};
   return buildMetadata({
@@ -21,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function TagPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const supabase = await createClient();
+  const supabase = createAnonClient();
   const { data: tag } = await supabase.from('tags').select('*').eq('slug', slug).single();
   if (!tag) notFound();
 

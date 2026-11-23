@@ -33,6 +33,8 @@ const config: Config = {
         warm: '#F1EFE8',
         stone: '#6b6b66',
         slate: '#444441',
+        faint: '#a8a8a0',
+        positive: '#1d9e75',
 
         // shadcn-compatible tokens
         border: 'hsl(var(--border))',

@@ -1,7 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
-import { createAnonClient, createClient } from '@/lib/supabase/server';
+import { createAnonClient } from '@/lib/supabase/server';
 import { buildMetadata, articleJsonLd, faqJsonLd, breadcrumbJsonLd } from '@/lib/seo';
 import { absoluteUrl, featuredImageAlt, formatDate } from '@/lib/utils';
 import { ReadingProgress } from '@/components/site/reading-progress';
@@ -12,22 +13,28 @@ import { InlineCTA, NewsletterCTA } from '@/components/site/cta';
 export const revalidate = 60;
 
 // ---------- Static params (ISR) ----------
+// Nothing is pre-built at deploy time: each article is rendered on its first visit and then
+// served from cache, refreshed at most every `revalidate` seconds or when a save revalidates it.
 export async function generateStaticParams() {
+  return [];
+}
+
+/**
+ * One query per request, shared by generateMetadata and the page.
+ * Uses the cookie-free client on purpose: reading cookies here would make the page
+ * dynamic and switch caching off for every visitor.
+ */
+const getPublishedPost = cache(async (slug: string) => {
   const supabase = createAnonClient();
   const { data } = await supabase
-    .from('posts')
-    .select('slug')
-    .eq('status', 'published')
-    .lte('published_at', new Date().toISOString());
-  return (data ?? []).map((p) => ({ slug: p.slug }));
-}
+    .from('posts').select('*').eq('slug', slug).eq('status', 'published').maybeSingle();
+  return data;
+});
 
 // ---------- Metadata ----------
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const supabase = await createClient();
-  const { data: post } = await supabase
-    .from('posts').select('*').eq('slug', slug).eq('status', 'published').single();
+  const post = await getPublishedPost(slug);
   if (!post) return {};
 
   return buildMetadata({
@@ -46,30 +53,28 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 // ---------- Page ----------
 export default async function PostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const supabase = await createClient();
-
-  const { data: post } = await supabase
-    .from('posts').select('*').eq('slug', slug).eq('status', 'published').single();
+  const post = await getPublishedPost(slug);
   if (!post) notFound();
 
-  const [{ data: author }, { data: category }, { data: tags }] = await Promise.all([
+  const supabase = createAnonClient();
+
+  const [{ data: author }, { data: category }, { data: tags }, { data: related }] = await Promise.all([
     post.author_id ? supabase.from('authors').select('*').eq('id', post.author_id).single() : Promise.resolve({ data: null }),
     post.category_id ? supabase.from('categories').select('*').eq('id', post.category_id).single() : Promise.resolve({ data: null }),
     supabase
       .from('post_tags')
       .select('tags(name,slug)')
       .eq('post_id', post.id),
+    // Related: same category, exclude current
+    supabase
+      .from('posts')
+      .select('id,title,slug,excerpt,featured_image,published_at,reading_time')
+      .eq('status', 'published')
+      .eq('category_id', post.category_id)
+      .neq('id', post.id)
+      .order('published_at', { ascending: false })
+      .limit(3),
   ]);
-
-  // Related: same category, exclude current
-  const { data: related } = await supabase
-    .from('posts')
-    .select('id,title,slug,excerpt,featured_image,published_at,reading_time')
-    .eq('status', 'published')
-    .eq('category_id', post.category_id)
-    .neq('id', post.id)
-    .order('published_at', { ascending: false })
-    .limit(3);
 
   const url = absoluteUrl(`/blog/${post.slug}`);
   const faqs = Array.isArray(post.faqs) ? post.faqs : [];

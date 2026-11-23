@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Save, Check } from "lucide-react";
+import { Check } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { saveSettings } from "./actions";
@@ -44,11 +45,12 @@ export function SettingsForm({
 
   return (
     <form action={action} className="space-y-6">
-      {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </div>
-      )}
+      {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
+
+      <div>
+        <h2 className="mb-1 text-sm font-semibold text-ink">Site identity</h2>
+        <p className="text-xs text-stone">Branding shown across the blog and feeds.</p>
+      </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="site_title">Site title</Label>
@@ -75,8 +77,8 @@ export function SettingsForm({
 
       <div className="border-t border-mist pt-6 space-y-6">
         <div>
-          <h3 className="text-sm font-semibold text-ink uppercase tracking-wide mb-1">Default SEO</h3>
-          <p className="text-xs text-ink-muted">Fallbacks when a post doesn't define its own.</p>
+          <h2 className="mb-1 text-sm font-semibold text-ink">Default SEO</h2>
+          <p className="text-xs text-stone">Fallbacks when a post doesn&apos;t define its own.</p>
         </div>
 
         <div className="space-y-1.5">
@@ -117,8 +119,8 @@ export function SettingsForm({
 
       <div className="border-t border-mist pt-6 space-y-6">
         <div>
-          <h3 className="text-sm font-semibold text-ink uppercase tracking-wide mb-1">Social</h3>
-          <p className="text-xs text-ink-muted">Used in metadata and the footer.</p>
+          <h2 className="mb-1 text-sm font-semibold text-ink">Social</h2>
+          <p className="text-xs text-stone">Used in metadata and the footer.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -148,11 +150,11 @@ export function SettingsForm({
 
       <div className="flex items-center gap-3 pt-2">
         <Button type="submit" disabled={disabled || isPending}>
-          <Save className="h-4 w-4 mr-1.5" />
+          
           {isPending ? "Saving…" : "Save settings"}
         </Button>
         {saved && (
-          <span className="text-sm text-green-700 inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 text-sm text-positive">
             <Check className="h-4 w-4" />
             Saved
           </span>

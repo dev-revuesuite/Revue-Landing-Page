@@ -79,6 +79,32 @@ export async function uploadMediaFile(
   }
 }
 
+/** Most recent images for the picker, optionally filtered by filename or alt text. */
+export async function listMedia(search = ""): Promise<{ rows: Media[]; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { rows: [], error: "Not authenticated" };
+
+  let query = supabase
+    .from("media")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(60);
+
+  // Keep only characters that are safe inside a PostgREST or() filter.
+  const term = search.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 60);
+  if (term) {
+    const like = `%${term}%`;
+    query = query.or(`filename.ilike.${like},alt_text.ilike.${like}`);
+  }
+
+  const { data, error } = await query;
+  if (error) return { rows: [], error: error.message };
+  return { rows: (data ?? []) as Media[] };
+}
+
 export async function updateMediaAlt(id: string, alt: string) {
   const supabase = await createClient();
   const {

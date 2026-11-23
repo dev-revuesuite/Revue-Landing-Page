@@ -1,87 +1,87 @@
 "use client";
 
-import { useState, useTransition, useRef, useEffect } from "react";
-import Image from "next/image";
-import { Upload, X, Trash2, Copy, Check, Loader2 } from "lucide-react";
+import { useState, useTransition, useRef, useMemo } from "react";
+import { Upload, X, Trash2, Copy, Check, Loader2, Search } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
-import { uploadMediaFile, updateMediaAlt, deleteMedia } from "./actions";
-import { validateImageFile } from "@/lib/upload-limits";
+import { Panel } from "@/components/cms/page";
+import { updateMediaAlt, deleteMedia } from "./actions";
+import { uploadImage } from "@/lib/upload-image";
+import { MAX_UPLOAD_LABEL } from "@/lib/upload-limits";
 import type { Media } from "@/lib/supabase/database.types";
 
 export function MediaLibrary({ initialMedia }: { initialMedia: Media[] }) {
   const [media, setMedia] = useState<Media[]>(initialMedia);
   const [selected, setSelected] = useState<Media | null>(null);
+  const [search, setSearch] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [altSaved, setAltSaved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    if (!uploadError) return;
-    const t = setTimeout(() => setUploadError(null), 8000);
-    return () => clearTimeout(t);
-  }, [uploadError]);
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return media;
+    return media.filter(
+      (m) => m.filename.toLowerCase().includes(term) || (m.alt_text ?? "").toLowerCase().includes(term),
+    );
+  }, [media, search]);
 
-  async function handleUpload(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  async function handleUpload(files: FileList | File[] | null) {
+    const list = files ? Array.from(files) : [];
+    if (list.length === 0) return;
     setUploading(true);
-    setUploadError(null);
-    const newOnes: Media[] = [];
+    setError(null);
+    const added: Media[] = [];
     const errors: string[] = [];
 
-    try {
-      for (const file of Array.from(files)) {
-        const validationError = validateImageFile(file);
-        if (validationError) {
-          errors.push(`${file.name}: ${validationError}`);
-          continue;
-        }
-
-        const fd = new FormData();
-        fd.set("file", file);
-        try {
-          const res = await uploadMediaFile(fd);
-          if (res.row) {
-            newOnes.push(res.row);
-          } else if (res.error) {
-            errors.push(`${file.name}: ${res.error}`);
-          }
-        } catch {
-          errors.push(`${file.name}: Upload failed — check connection and try again.`);
-        }
-      }
-    } finally {
-      if (errors.length) {
-        setUploadError(errors.join(" · "));
-      }
-      if (newOnes.length) {
-        setMedia((prev) => [...newOnes, ...prev]);
-      }
-      setUploading(false);
-      if (fileInput.current) fileInput.current.value = "";
+    for (const file of list) {
+      const res = await uploadImage(file);
+      if (res.error !== undefined) errors.push(`${file.name}: ${res.error}`);
+      else added.push(res.row);
     }
+
+    if (errors.length) setError(errors.join(" · "));
+    if (added.length) setMedia((prev) => [...added, ...prev]);
+    setUploading(false);
+    if (fileInput.current) fileInput.current.value = "";
   }
 
   function handleAltSave(id: string, alt: string) {
+    const current = media.find((m) => m.id === id);
+    if (!current || (current.alt_text ?? "") === alt) return;
+    setAltSaved(false);
     startTransition(async () => {
       const res = await updateMediaAlt(id, alt);
-      if (!res.error) {
-        setMedia((prev) => prev.map((m) => (m.id === id ? { ...m, alt_text: alt } : m)));
-        if (selected?.id === id) setSelected({ ...selected, alt_text: alt });
+      if (res.error) {
+        setError(`Alt text was not saved: ${res.error}`);
+        return;
       }
+      setMedia((prev) => prev.map((m) => (m.id === id ? { ...m, alt_text: alt } : m)));
+      setSelected((prev) => (prev?.id === id ? { ...prev, alt_text: alt } : prev));
+      setAltSaved(true);
     });
   }
 
-  function handleDelete(id: string) {
-    if (!confirm("Delete this asset permanently? Posts using it will break.")) return;
+  function handleDelete() {
+    if (!selected) return;
+    const id = selected.id;
     startTransition(async () => {
       const res = await deleteMedia(id);
-      if (!res.error) {
-        setMedia((prev) => prev.filter((m) => m.id !== id));
-        if (selected?.id === id) setSelected(null);
+      setConfirmDelete(false);
+      if (res.error) {
+        setError(res.error);
+        return;
       }
+      setMedia((prev) => prev.filter((m) => m.id !== id));
+      setSelected(null);
     });
   }
 
@@ -92,119 +92,145 @@ export function MediaLibrary({ initialMedia }: { initialMedia: Media[] }) {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-      <div>
-        {uploadError && (
-          <div className="mb-4 flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-            <span>{uploadError}</span>
-            <button
-              type="button"
-              onClick={() => setUploadError(null)}
-              aria-label="Dismiss"
-              className="text-red-600 hover:text-red-800"
-            >
-              ×
-            </button>
-          </div>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          void handleUpload(e.dataTransfer.files);
+        }}
+        className={cn("rounded-[10px]", dragging && "outline-dashed outline-2 outline-offset-4 outline-brand")}
+      >
+        {error && (
+          <Alert className="mb-4" onDismiss={() => setError(null)}>
+            {error}
+          </Alert>
         )}
-        <div className="flex items-center justify-between mb-4">
-          <p className="text-sm text-ink-muted">{media.length} assets</p>
-          <div>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => handleUpload(e.target.files)}
+
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full max-w-xs">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone" aria-hidden />
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Search ${media.length} images…`}
+              aria-label="Search images"
+              className="h-9 bg-paper pl-9"
             />
-            <Button
-              onClick={() => fileInput.current?.click()}
-              disabled={uploading}
-            >
-              {uploading ? (
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-              ) : (
-                <Upload className="h-4 w-4 mr-1.5" />
-              )}
-              {uploading ? "Uploading…" : "Upload images"}
-            </Button>
           </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => handleUpload(e.target.files)}
+          />
+          <Button size="sm" onClick={() => fileInput.current?.click()} disabled={uploading}>
+            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            {uploading ? "Uploading…" : "Upload images"}
+          </Button>
         </div>
 
         {media.length === 0 ? (
-          <div
-            className="border border-dashed border-mist rounded-lg py-20 text-center cursor-pointer hover:border-brand/40 hover:bg-brand/5 transition-colors"
+          <button
+            type="button"
             onClick={() => fileInput.current?.click()}
+            className="w-full rounded-lg border border-dashed border-mist bg-paper py-20 text-center transition-colors hover:border-brand/40 hover:bg-brand/5"
           >
-            <Upload className="h-8 w-8 mx-auto text-ink-muted mb-2" />
-            <p className="text-sm font-medium text-ink">Drop files or click to upload</p>
-            <p className="text-xs text-ink-muted mt-1">PNG, JPG, WebP, GIF up to 10MB</p>
-          </div>
+            <Upload className="mx-auto mb-2 h-8 w-8 text-stone" aria-hidden />
+            <p className="text-sm font-medium text-ink">Drop images here or click to upload</p>
+            <p className="mt-1 text-xs text-stone">PNG, JPG, WebP or GIF, up to {MAX_UPLOAD_LABEL} each</p>
+          </button>
+        ) : visible.length === 0 ? (
+          <p className="rounded-lg border border-mist bg-paper py-16 text-center text-sm text-stone">
+            No images match “{search}”.
+          </p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {media.map((m) => (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {visible.map((m) => (
               <button
                 key={m.id}
-                onClick={() => setSelected(m)}
-                className={`group aspect-square overflow-hidden rounded-md border bg-paper relative ${
-                  selected?.id === m.id ? "border-brand ring-2 ring-brand/20" : "border-mist hover:border-brand/40"
-                }`}
+                type="button"
+                onClick={() => { setSelected(m); setAltSaved(false); }}
+                aria-label={`Select ${m.alt_text || m.filename}`}
+                aria-pressed={selected?.id === m.id}
+                className={cn(
+                  "relative aspect-square overflow-hidden rounded-md border bg-paper",
+                  selected?.id === m.id ? "border-brand ring-2 ring-brand/20" : "border-mist hover:border-brand/40",
+                )}
               >
                 {m.mime_type?.startsWith("image/") ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={m.url}
                     alt={m.alt_text ?? ""}
-                    className="w-full h-full object-cover"
+                    className="h-full w-full object-cover"
                     loading="lazy"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs text-ink-muted">
+                  <span className="flex h-full w-full items-center justify-center text-xs text-stone">
                     {m.mime_type ?? "file"}
-                  </div>
+                  </span>
                 )}
               </button>
             ))}
           </div>
         )}
+        {media.length > 0 && (
+          <p className="mt-3 text-xs text-stone">
+            Tip: drag images onto this area to upload. Up to {MAX_UPLOAD_LABEL} each.
+          </p>
+        )}
       </div>
 
       <aside className="lg:sticky lg:top-6 lg:self-start">
         {selected ? (
-          <div className="border border-mist rounded-lg overflow-hidden">
-            <div className="aspect-video relative bg-paper">
+          <Panel className="overflow-hidden">
+            <div className="relative aspect-video bg-journal">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={selected.url}
                 alt={selected.alt_text ?? ""}
-                className="w-full h-full object-contain"
+                className="h-full w-full object-contain"
               />
               <button
+                type="button"
                 onClick={() => setSelected(null)}
-                className="absolute top-2 right-2 bg-ink/80 text-paper rounded-full p-1 hover:bg-ink"
+                aria-label="Close details"
+                className="absolute right-2 top-2 rounded-full bg-ink/80 p-1 text-white hover:bg-ink"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="p-4 space-y-3">
+            <div className="space-y-3 p-4">
+              <p className="truncate text-xs font-medium text-ink" title={selected.filename}>
+                {selected.filename}
+              </p>
               <div className="space-y-1.5">
                 <Label htmlFor="alt-text" className="text-xs">Alt text</Label>
                 <Input
+                  key={selected.id}
                   id="alt-text"
                   defaultValue={selected.alt_text ?? ""}
                   placeholder="Describe this image for screen readers"
                   onBlur={(e) => handleAltSave(selected.id, e.target.value)}
                 />
-                <p className="text-xs text-ink-muted">Saved on blur.</p>
+                <p className="text-xs text-stone">
+                  {isPending ? "Saving…" : altSaved ? "Saved." : "Saves when you click away."}
+                </p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">URL</Label>
+                <Label htmlFor="media-url" className="text-xs">URL</Label>
                 <div className="flex gap-1.5">
-                  <Input value={selected.url} readOnly className="text-xs font-mono" />
+                  <Input id="media-url" value={selected.url} readOnly className="font-mono text-xs" />
                   <Button
                     variant="outline"
                     size="icon"
+                    aria-label="Copy URL"
                     onClick={() => copyUrl(selected.url)}
                   >
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -212,28 +238,39 @@ export function MediaLibrary({ initialMedia }: { initialMedia: Media[] }) {
                 </div>
               </div>
               {selected.size_bytes ? (
-                <p className="text-xs text-ink-muted">
+                <p className="text-xs text-stone">
                   {(selected.size_bytes / 1024).toFixed(1)} KB · {selected.mime_type}
                 </p>
               ) : null}
               <Button
                 variant="outline"
                 size="sm"
-                className="w-full text-red-600 border-red-200 hover:bg-red-50"
-                onClick={() => handleDelete(selected.id)}
+                className="w-full text-destructive hover:bg-destructive/10"
+                onClick={() => setConfirmDelete(true)}
                 disabled={isPending}
               >
-                <Trash2 className="h-4 w-4 mr-1.5" />
-                Delete asset
+                <Trash2 className="h-4 w-4" />
+                Delete image
               </Button>
             </div>
-          </div>
+          </Panel>
         ) : (
-          <div className="border border-dashed border-mist rounded-lg p-6 text-center text-sm text-ink-muted">
-            Select an asset to view details and edit alt text.
+          <div className="rounded-[10px] border border-dashed border-mist p-6 text-center text-sm text-stone">
+            Select an image to see its details and edit the alt text.
           </div>
         )}
       </aside>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={(open) => { if (!open && !isPending) setConfirmDelete(false); }}
+        title="Delete this image?"
+        description="It is removed permanently. Posts that use it will show a broken image."
+        confirmLabel="Delete"
+        destructive
+        pending={isPending}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

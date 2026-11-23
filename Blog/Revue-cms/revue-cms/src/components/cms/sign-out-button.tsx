@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { LogOut } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 export function SignOutButton() {
@@ -23,10 +23,10 @@ export function SignOutButton() {
       type="button"
       onClick={handleSignOut}
       disabled={pending}
-      className="text-[#888780] transition-colors hover:text-ink disabled:opacity-50"
+      className="rounded p-1 text-stone transition-colors hover:text-ink disabled:opacity-50"
       aria-label="Sign out"
     >
-      <LogOut className="h-4 w-4" />
+      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
     </button>
   );
 }

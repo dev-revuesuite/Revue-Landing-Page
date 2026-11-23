@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Card, CardContent } from "@/components/ui/card";
-import { TagsManager } from "./manager";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { CmsPage, PageHeader } from "@/components/cms/page";
+import { TaxonomyManager } from "@/components/cms/taxonomy-manager";
+import { saveTag, deleteTag } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -12,30 +14,37 @@ export default async function TagsPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/cms/tags");
 
-  const { data: tags } = await supabase
-    .from("tags")
-    .select("*, post_tags:post_tags(count)")
-    .order("name");
+  const tags = await fetchAllRows((from, to) =>
+    supabase
+      .from("tags")
+      .select("*, post_tags:post_tags(count)")
+      .order("name")
+      .order("id")
+      .range(from, to),
+  );
 
-  const enriched = (tags ?? []).map((t) => ({
-    ...t,
+  const items = tags.map((t) => ({
+    id: t.id,
+    name: t.name,
+    slug: t.slug,
     post_count: Array.isArray(t.post_tags) ? t.post_tags[0]?.count ?? 0 : 0,
   }));
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <div>
-        <h1 className="font-serif text-3xl text-ink tracking-tight">Tags</h1>
-        <p className="text-sm text-ink-muted mt-1">
-          Add granular labels to posts. A post can have many tags.
-        </p>
-      </div>
-
-      <Card>
-        <CardContent className="pt-6">
-          <TagsManager tags={enriched} />
-        </CardContent>
-      </Card>
-    </div>
+    <CmsPage width="medium">
+      <PageHeader
+        title="Tags"
+        description="Granular labels for posts. A post can have many tags."
+      />
+      <TaxonomyManager
+        items={items}
+        singular="tag"
+        plural="tags"
+        namePlaceholder="e.g. brand strategy"
+        deleteWarning="The tag is removed from every post that uses it. This cannot be undone."
+        save={saveTag}
+        remove={deleteTag}
+      />
+    </CmsPage>
   );
 }

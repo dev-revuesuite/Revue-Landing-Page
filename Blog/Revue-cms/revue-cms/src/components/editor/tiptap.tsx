@@ -18,17 +18,21 @@ import {
   Bold, Italic, Heading2, Heading3, List, ListOrdered, Quote, Code, Link as LinkIcon,
   Image as ImageIcon, Table as TableIcon, Minus, Undo, Redo, Youtube as YoutubeIcon, Loader2,
 } from 'lucide-react';
-import { uploadMediaFile } from '@/app/cms/media/actions';
-import { validateImageFile } from '@/lib/upload-limits';
+import { cn } from '@/lib/cn';
+import { Alert } from '@/components/ui/alert';
+import { uploadImage } from '@/lib/upload-image';
 
 const lowlight = createLowlight(common);
 
 interface Props {
+  /** Tiptap JSON, or an HTML string for posts that only have HTML. Read once, on mount. */
   initialContent?: any;
   onChange: (json: any, html: string) => void;
+  /** Extra classes for the sticky toolbar, e.g. a `top-*` offset under a page header. */
+  toolbarClassName?: string;
 }
 
-export function TiptapEditor({ initialContent, onChange }: Props) {
+export function TiptapEditor({ initialContent, onChange, toolbarClassName }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -52,63 +56,40 @@ export function TiptapEditor({ initialContent, onChange }: Props) {
     onUpdate: ({ editor }) => onChange(editor.getJSON(), editor.getHTML()),
   });
 
+  const insertImage = async (file: File) => {
+    if (!editor) return;
+    setUploading(true);
+    setUploadError(null);
+    const res = await uploadImage(file);
+    setUploading(false);
+    if (res.error !== undefined) {
+      setUploadError(res.error);
+      return;
+    }
+    editor.chain().focus().setImage({ src: res.row.url, alt: res.row.alt_text || file.name }).run();
+  };
+
   // Drag-drop image upload
   useEffect(() => {
     if (!editor) return;
     const el = editor.view.dom;
-    const onDrop = async (e: DragEvent) => {
+    const onDrop = (e: DragEvent) => {
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      const validationError = validateImageFile(file);
-      if (validationError) {
-        e.preventDefault();
-        setUploadError(validationError);
-        return;
-      }
       e.preventDefault();
-      setUploading(true);
-      setUploadError(null);
-      try {
-        const url = await uploadImageRaw(file);
-        if (!url) {
-          setUploadError('Upload failed. Try a smaller image (under 4 MB) or check your connection.');
-          return;
-        }
-        editor.chain().focus().setImage({ src: url, alt: file.name }).run();
-      } finally {
-        setUploading(false);
-      }
+      void insertImage(file);
     };
     el.addEventListener('drop', onDrop);
     return () => el.removeEventListener('drop', onDrop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
   if (!editor) return <div className="min-h-[60vh] animate-pulse rounded-md bg-mist/40" />;
 
   const onPickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    const validationError = validateImageFile(file);
-    if (validationError) {
-      setUploadError(validationError);
-      e.target.value = '';
-      return;
-    }
-
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const url = await uploadImageRaw(file);
-      if (!url) {
-        setUploadError('Upload failed. Try a smaller image (under 4 MB) or check your connection.');
-        return;
-      }
-      editor.chain().focus().setImage({ src: url, alt: file.name }).run();
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
+    e.target.value = '';
+    if (file) await insertImage(file);
   };
 
   return (
@@ -117,20 +98,14 @@ export function TiptapEditor({ initialContent, onChange }: Props) {
         editor={editor}
         onImageClick={() => fileRef.current?.click()}
         uploading={uploading}
+        className={toolbarClassName}
       />
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
       {uploading && <p className="mb-3 text-xs text-muted-foreground">Uploading image…</p>}
       {uploadError && (
-        <p className="mb-3 text-xs text-red-600">
-          {uploadError}{' '}
-          <button
-            type="button"
-            onClick={() => setUploadError(null)}
-            className="underline hover:text-red-800"
-          >
-            Dismiss
-          </button>
-        </p>
+        <Alert className="mb-3" onDismiss={() => setUploadError(null)}>
+          {uploadError}
+        </Alert>
       )}
       <EditorContent editor={editor} />
     </div>
@@ -141,10 +116,12 @@ function Toolbar({
   editor,
   onImageClick,
   uploading,
+  className,
 }: {
   editor: Editor;
   onImageClick: () => void;
   uploading: boolean;
+  className?: string;
 }) {
   const Btn = ({ active, onClick, label, children }: any) => (
     <button
@@ -159,7 +136,12 @@ function Toolbar({
   );
 
   return (
-    <div className="sticky top-0 z-10 mb-6 flex flex-wrap items-center gap-1 border-b border-border bg-paper/95 py-2 backdrop-blur">
+    <div
+      className={cn(
+        'sticky top-0 z-10 mb-6 flex flex-wrap items-center gap-1 border-b border-border bg-journal/95 py-2 backdrop-blur',
+        className,
+      )}
+    >
       <Btn label="Bold" active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
         <Bold className="h-4 w-4" />
       </Btn>
@@ -251,18 +233,4 @@ function Toolbar({
       </Btn>
     </div>
   );
-}
-
-// ---------- Image upload (server action — uses CMS session cookies) ----------
-/** Returns null on error; caller is expected to surface the error via UI. */
-async function uploadImageRaw(file: File): Promise<string | null> {
-  try {
-    const fd = new FormData();
-    fd.set('file', file);
-    const res = await uploadMediaFile(fd);
-    if (res.error) return null;
-    return res.row?.url ?? null;
-  } catch {
-    return null;
-  }
 }

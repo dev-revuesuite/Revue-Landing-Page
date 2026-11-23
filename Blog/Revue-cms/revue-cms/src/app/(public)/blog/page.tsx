@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { createClient } from '@/lib/supabase/server';
+import { unstable_cache } from 'next/cache';
+import { createAnonClient } from '@/lib/supabase/server';
 import { NewsletterCTA } from '@/components/site/cta';
 import { AuthorAvatar } from '@/components/site/brand-mark';
 import { buildMetadata } from '@/lib/seo';
@@ -26,16 +27,13 @@ function buildBlogHref(page: number, params: { category?: string; q?: string }) 
   return `/blog?${search.toString()}`;
 }
 
-export default async function BlogIndex({
-  searchParams,
-}: { searchParams: Promise<SearchParams> }) {
-  const sp = await searchParams;
-  const supabase = await createClient();
+const PAGE_SIZE = 9;
 
-  const page = Math.max(1, parseInt(sp.page || '1', 10));
-  const pageSize = 9;
-  const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
+/** Everything the listing needs, as plain data. Cookie-free client, so the result can be cached. */
+async function loadBlogIndex(page: number, category: string, q: string) {
+  const supabase = createAnonClient();
+  const from = (page - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
 
   let query = supabase
     .from('posts')
@@ -44,12 +42,12 @@ export default async function BlogIndex({
     .lte('published_at', new Date().toISOString())
     .order('published_at', { ascending: false });
 
-  if (sp.q) {
-    query = query.textSearch('search_vector', sp.q, { type: 'websearch' });
+  if (q) {
+    query = query.textSearch('search_vector', q, { type: 'websearch' });
   }
-  if (sp.category) {
+  if (category) {
     const { data: cat } = await supabase
-      .from('categories').select('id').eq('slug', sp.category).single();
+      .from('categories').select('id').eq('slug', category).maybeSingle();
     if (cat) query = query.eq('category_id', cat.id);
   }
 
@@ -63,6 +61,39 @@ export default async function BlogIndex({
     categoryIds.length ? supabase.from('categories').select('id,name,slug').in('id', categoryIds) : Promise.resolve({ data: [] }),
     supabase.from('categories').select('name,slug').order('name'),
   ]);
+
+  return {
+    posts: posts ?? [],
+    count: count ?? 0,
+    authors: authors ?? [],
+    categories: categories ?? [],
+    allCategories: allCategories ?? [],
+  };
+}
+
+/**
+ * The page itself is dynamic (it reads ?page, ?category, ?q), so the data is cached instead.
+ * Refreshed every 60 seconds, the same window the page's `revalidate` asks for.
+ */
+const loadBlogIndexCached = unstable_cache(loadBlogIndex, ['blog-index'], {
+  revalidate: 60,
+  tags: ['posts'],
+});
+
+export default async function BlogIndex({
+  searchParams,
+}: { searchParams: Promise<SearchParams> }) {
+  const sp = await searchParams;
+
+  const page = Math.min(500, Math.max(1, parseInt(sp.page || '1', 10) || 1));
+  const pageSize = PAGE_SIZE;
+  const category = (sp.category ?? '').slice(0, 100);
+  const q = (sp.q ?? '').trim().slice(0, 200);
+
+  // Free-text searches are not cached: the possible queries are unbounded.
+  const { posts, count, authors, categories, allCategories } = q
+    ? await loadBlogIndex(page, category, q)
+    : await loadBlogIndexCached(page, category, '');
 
   const authorMap = new Map((authors ?? []).map((a: { id: string; name: string }) => [a.id, a]));
   const categoryMap = new Map((categories ?? []).map((c: { id: string; name: string; slug: string }) => [c.id, c]));

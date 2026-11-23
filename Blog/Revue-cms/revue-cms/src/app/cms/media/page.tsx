@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { CmsPage, PageHeader } from "@/components/cms/page";
 import { MediaLibrary } from "./library";
 
 export const dynamic = "force-dynamic";
+
+const MEDIA_LIMIT = 200;
 
 export default async function MediaPage() {
   const supabase = await createClient();
@@ -15,18 +18,15 @@ export default async function MediaPage() {
     .from("media")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(MEDIA_LIMIT);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl text-ink tracking-tight">Media Library</h1>
-        <p className="text-sm text-ink-muted mt-1">
-          Upload, organize, and manage images used across posts.
-        </p>
-      </div>
-
+    <CmsPage>
+      <PageHeader
+        title="Media"
+        description={`Images used across posts. Showing the ${MEDIA_LIMIT} most recent.`}
+      />
       <MediaLibrary initialMedia={media ?? []} />
-    </div>
+    </CmsPage>
   );
 }

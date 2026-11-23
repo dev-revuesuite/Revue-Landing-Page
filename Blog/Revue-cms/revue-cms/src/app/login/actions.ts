@@ -31,11 +31,3 @@ export async function login(formData: FormData) {
   revalidatePath('/', 'layout');
   redirect(next);
 }
-
-/** Prefer client SignOutButton in CMS; redirect from server actions can cause "Failed to fetch". */
-export async function signout() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  revalidatePath('/', 'layout');
-  redirect('/login');
-}

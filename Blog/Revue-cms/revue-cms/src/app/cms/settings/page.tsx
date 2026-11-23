@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
+import { CmsPage, PageHeader, Panel } from "@/components/cms/page";
 import { SettingsForm } from "./form";
 
 export const dynamic = "force-dynamic";
@@ -24,31 +25,22 @@ export default async function SettingsPage() {
   const { data: settings } = await supabase.from("settings").select("*").maybeSingle();
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="font-serif text-3xl text-ink tracking-tight">Settings</h1>
-        <p className="text-sm text-ink-muted mt-1">
-          Global defaults for site identity, SEO, and social profiles.
-        </p>
-      </div>
+    <CmsPage width="narrow">
+      <PageHeader
+        section="Configure"
+        title="Settings"
+        description="Global defaults for site identity, SEO and social profiles."
+      />
 
       {!isAdmin && (
-        <Card className="border-amber-200 bg-amber-50/50">
-          <CardContent className="pt-6 text-sm text-amber-900">
-            Read-only view. Only admins can modify settings.
-          </CardContent>
-        </Card>
+        <Alert variant="warning" className="mb-5">
+          Read-only view. Only admins can change settings.
+        </Alert>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Site identity</CardTitle>
-          <CardDescription>Branding shown across the blog and feeds.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SettingsForm settings={settings ?? null} disabled={!isAdmin} />
-        </CardContent>
-      </Card>
-    </div>
+      <Panel className="p-5 md:p-6">
+        <SettingsForm settings={settings ?? null} disabled={!isAdmin} />
+      </Panel>
+    </CmsPage>
   );
 }

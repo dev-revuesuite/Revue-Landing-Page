@@ -1,123 +1,213 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { redirect } from 'next/navigation';
 import { Plus } from 'lucide-react';
-import { StatusBadge } from '@/components/cms/status-badge';
-import { formatRelativeTime } from '@/lib/utils';
-import { PostRowActions } from './row-actions';
+import { createClient } from '@/lib/supabase/server';
+import { isCmsAgentEmail } from '@/lib/cms-auth';
+import { cn } from '@/lib/cn';
+import { Button } from '@/components/ui/button';
+import { CmsPage, PageHeader, Panel } from '@/components/cms/page';
+import { PostsTable } from '@/components/cms/posts-table';
+import { LinkPending } from '@/components/cms/link-pending';
+import { toPostListItems } from '@/lib/post-list';
+import { PostsToolbar } from './toolbar';
 
 export const dynamic = 'force-dynamic';
 
+const PAGE_SIZE = 25;
+
+const SORTS = {
+  updated_desc: { column: 'updated_at', ascending: false },
+  updated_asc: { column: 'updated_at', ascending: true },
+  published_desc: { column: 'published_at', ascending: false },
+  title_asc: { column: 'title', ascending: true },
+} as const;
+type SortKey = keyof typeof SORTS;
+
+const STATUS_TABS = [
+  { value: '', label: 'All' },
+  { value: 'draft', label: 'Drafts' },
+  { value: 'scheduled', label: 'Scheduled' },
+  { value: 'published', label: 'Published' },
+  { value: 'archived', label: 'Archived' },
+] as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type SearchParams = {
+  status?: string;
+  q?: string;
+  category?: string;
+  author?: string;
+  sort?: string;
+  page?: string;
+};
+
+/** Escape LIKE wildcards so a search for "50%" matches literally. */
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export default async function PostsList({
   searchParams,
-}: { searchParams: Promise<{ status?: string }> }) {
+}: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
 
-  let q = supabase
-    .from('posts')
-    .select('id,title,slug,status,published_at,updated_at,author_id,category_id')
-    .order('updated_at', { ascending: false });
+  const status = STATUS_TABS.some((t) => t.value === sp.status) ? sp.status! : '';
+  const q = (sp.q ?? '').trim().slice(0, 100);
+  const category = sp.category === 'none' || UUID.test(sp.category ?? '') ? sp.category! : '';
+  const author = UUID.test(sp.author ?? '') ? sp.author! : '';
+  const sort: SortKey = sp.sort && sp.sort in SORTS ? (sp.sort as SortKey) : 'updated_desc';
+  const page = Math.max(1, Number.parseInt(sp.page ?? '1', 10) || 1);
 
-  if (sp.status) q = q.eq('status', sp.status);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const applyFilters = (query: any, withStatus: string) => {
+    if (q) query = query.ilike('title', `%${escapeLike(q)}%`);
+    if (category === 'none') query = query.is('category_id', null);
+    else if (category) query = query.eq('category_id', category);
+    if (author) query = query.eq('author_id', author);
+    if (withStatus) query = query.eq('status', withStatus);
+    return query;
+  };
 
-  const { data: posts } = await q;
+  const from = (page - 1) * PAGE_SIZE;
+  const { column, ascending } = SORTS[sort];
 
-  const authorIds = [...new Set((posts ?? []).map((p) => p.author_id).filter(Boolean))] as string[];
-  const categoryIds = [...new Set((posts ?? []).map((p) => p.category_id).filter(Boolean))] as string[];
-
-  const [{ data: authors }, { data: categories }] = await Promise.all([
-    authorIds.length
-      ? supabase.from('authors').select('id,name').in('id', authorIds)
-      : Promise.resolve({ data: [] }),
-    categoryIds.length
-      ? supabase.from('categories').select('id,name,slug').in('id', categoryIds)
-      : Promise.resolve({ data: [] }),
+  const [listRes, categoriesRes, authorsRes, ...countRes] = await Promise.all([
+    applyFilters(
+      supabase
+        .from('posts')
+        .select('id,title,slug,status,published_at,updated_at,author_id,category_id', { count: 'exact' }),
+      status,
+    )
+      .order(column, { ascending, nullsFirst: false })
+      .range(from, from + PAGE_SIZE - 1),
+    supabase.from('categories').select('id,name').order('name'),
+    supabase.from('authors').select('id,name').order('name'),
+    ...STATUS_TABS.map((t) =>
+      applyFilters(supabase.from('posts').select('id', { count: 'exact', head: true }), t.value),
+    ),
   ]);
 
-  const authorMap = new Map((authors ?? []).map((a: { id: string; name: string }) => [a.id, a.name]));
-  const categoryMap = new Map((categories ?? []).map((c: { id: string; name: string; slug: string }) => [c.id, c]));
+  const categories: { id: string; name: string }[] = categoriesRes.data ?? [];
+  const authors: { id: string; name: string }[] = authorsRes.data ?? [];
+  const total: number = listRes.count ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const tabs = [
-    { value: '', label: 'All' },
-    { value: 'draft', label: 'Drafts' },
-    { value: 'scheduled', label: 'Scheduled' },
-    { value: 'published', label: 'Published' },
-  ];
+  const posts = toPostListItems(listRes.data ?? [], authors, categories);
+
+  const hrefWith = (overrides: Partial<SearchParams>) => {
+    const next: SearchParams = { status, q, category, author, sort, page: String(page), ...overrides };
+    const params = new URLSearchParams();
+    if (next.status) params.set('status', next.status);
+    if (next.q) params.set('q', next.q);
+    if (next.category) params.set('category', next.category);
+    if (next.author) params.set('author', next.author);
+    if (next.sort && next.sort !== 'updated_desc') params.set('sort', next.sort);
+    if (next.page && next.page !== '1') params.set('page', next.page);
+    const qs = params.toString();
+    return qs ? `/cms/posts?${qs}` : '/cms/posts';
+  };
+
+  // A page past the end (e.g. after deleting the last rows) falls back to the first page.
+  if (page > 1 && (listRes.error || (listRes.data ?? []).length === 0)) {
+    redirect(hrefWith({ page: '1' }));
+  }
+
+  const filtered = Boolean(q || category || author || status);
+  const showingFrom = total === 0 ? 0 : from + 1;
+  const showingTo = Math.min(from + PAGE_SIZE, total);
 
   return (
-    <div className="px-8 py-6">
-      <div className="mb-7">
-        <p className="text-xs text-stone">Workspace · Posts</p>
-        <h1 className="headline-serif mt-1 text-[28px]">Posts</h1>
-      </div>
-
-      <div className="overflow-hidden rounded-[10px] border border-mist bg-paper">
-        <div className="flex flex-col gap-3 border-b border-mist px-[18px] py-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-medium">All posts</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1">
-              {tabs.map((t) => (
-                <Link
-                  key={t.value}
-                  href={t.value ? `/cms/posts?status=${t.value}` : '/cms/posts'}
-                  className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                    (sp.status || '') === t.value ? 'bg-ink text-white' : 'text-stone hover:bg-warm'
-                  }`}
-                >
-                  {t.label}
-                </Link>
-              ))}
-            </div>
-            <Link
-              href="/cms/posts/new"
-              className="inline-flex items-center gap-1 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-            >
-              <Plus className="h-3.5 w-3.5" />
+    <CmsPage>
+      <PageHeader
+        title="Posts"
+        actions={
+          <Button asChild size="sm">
+            <Link href="/cms/posts/new">
+              <Plus className="h-4 w-4" />
               New post
             </Link>
+          </Button>
+        }
+      />
+
+      <Panel>
+        <div className="flex flex-wrap gap-1 border-b border-mist px-3 py-2.5" role="tablist" aria-label="Status">
+          {STATUS_TABS.map((t, i) => {
+            const active = status === t.value;
+            return (
+              <Link
+                key={t.value}
+                role="tab"
+                aria-selected={active}
+                href={hrefWith({ status: t.value, page: '1' })}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors',
+                  active ? 'bg-ink text-white' : 'text-stone hover:bg-warm',
+                )}
+              >
+                {t.label}
+                <span className={cn('tabular-nums', active ? 'text-white/70' : 'text-faint')}>
+                  {(countRes[i]?.count ?? 0).toLocaleString('en-US')}
+                </span>
+                <LinkPending className="h-3 w-3" />
+              </Link>
+            );
+          })}
+        </div>
+
+        <PostsToolbar
+          q={q}
+          category={category}
+          author={author}
+          sort={sort}
+          categories={categories}
+          authors={authors}
+        />
+
+        <PostsTable
+          posts={posts}
+          selectable
+          canDelete={!isCmsAgentEmail(user?.email)}
+          emptyMessage={
+            filtered ? 'No posts match these filters.' : 'No posts yet. Create the first one.'
+          }
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mist px-[18px] py-3 text-xs text-stone">
+          <p>
+            Showing {showingFrom.toLocaleString('en-US')}–{showingTo.toLocaleString('en-US')} of{' '}
+            {total.toLocaleString('en-US')}
+          </p>
+          <div className="flex items-center gap-2">
+            <span>
+              Page {Math.min(page, pageCount)} of {pageCount}
+            </span>
+            {page > 1 ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={hrefWith({ page: String(page - 1) })}>
+                  <LinkPending />
+                  Previous
+                </Link>
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" disabled>Previous</Button>
+            )}
+            {page < pageCount ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={hrefWith({ page: String(page + 1) })}>
+                  Next
+                  <LinkPending />
+                </Link>
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" disabled>Next</Button>
+            )}
           </div>
         </div>
-
-        <div className="grid grid-cols-[1fr_110px_130px_100px_24px] gap-4 border-b border-warm bg-journal px-[18px] py-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#a8a8a0] max-md:hidden">
-          <div>Title</div>
-          <div>Status</div>
-          <div>Author</div>
-          <div>Updated</div>
-          <div />
-        </div>
-
-        {(posts ?? []).length === 0 ? (
-          <p className="px-[18px] py-12 text-center text-sm text-stone">No posts here yet.</p>
-        ) : (
-          (posts ?? []).map((p) => (
-            <div
-              key={p.id}
-              className="grid gap-3 border-b border-warm px-[18px] py-3 last:border-0 max-md:grid-cols-1 md:grid-cols-[1fr_110px_130px_100px_24px] md:items-center md:gap-4"
-            >
-              <div>
-                <Link href={`/cms/posts/${p.id}/edit`} className="text-[13px] font-medium text-ink hover:text-brand">
-                  {p.title}
-                </Link>
-                <p className="mt-0.5 text-[11px] text-stone">
-                  {categoryMap.get(p.category_id!)?.name ?? 'Uncategorized'} · /{p.slug}
-                </p>
-              </div>
-              <div>
-                <StatusBadge status={p.status} />
-              </div>
-              <div className="text-[13px] text-stone max-md:hidden">
-                {authorMap.get(p.author_id!) ?? '—'}
-              </div>
-              <div className="text-[13px] text-stone">
-                {formatRelativeTime(p.updated_at)}
-              </div>
-              <div className="max-md:hidden">
-                <PostRowActions id={p.id} slug={p.slug} status={p.status} />
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+      </Panel>
+    </CmsPage>
   );
 }
