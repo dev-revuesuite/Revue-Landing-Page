@@ -1,7 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/server';
 import { absoluteUrl, escapeCdata, escapeXml, stripHtml } from '@/lib/utils';
 
-export const revalidate = 600; // 10 min
+export const revalidate = 3600; // 1 hour
 
 export async function GET() {
   const supabase = createServiceClient();
@@ -49,7 +49,7 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       'Content-Type': 'application/rss+xml; charset=utf-8',
-      'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=86400',
+      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
     },
   });
 }

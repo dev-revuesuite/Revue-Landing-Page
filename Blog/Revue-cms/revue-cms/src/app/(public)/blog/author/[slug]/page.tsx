@@ -5,7 +5,8 @@ import { createAnonClient } from '@/lib/supabase/server';
 import { buildMetadata } from '@/lib/seo';
 import { formatDate, featuredImageAlt } from '@/lib/utils';
 
-export const revalidate = 300;
+// Six hours: a new post can take that long to appear on its author page.
+export const revalidate = 21600;
 
 // Rendered on first visit, then cached. The cookie-free client keeps these pages cacheable.
 export async function generateStaticParams() {
