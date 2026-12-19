@@ -1,5 +1,5 @@
 import 'server-only';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { createServiceClient } from '@/lib/supabase/server';
 import { absoluteUrl, calcReadingTime, slugify } from '@/lib/utils';
 import type { GeneratedArticle, PublishedPostResult } from './types';
@@ -114,8 +114,10 @@ function mergeTagNames(articleTags: string[], sheetTags?: string | null): string
 
 function revalidatePublishedRoutes(slug: string): void {
   revalidatePath('/blog');
+  revalidateTag('posts'); // the cached blog listing data
   revalidatePath(`/blog/${slug}`);
   revalidatePath('/sitemap.xml');
+  revalidatePath('/rss.xml');
 }
 
 /**

@@ -8,7 +8,10 @@ import { buildMetadata } from '@/lib/seo';
 import { formatDate, featuredImageAlt } from '@/lib/utils';
 import { Search } from 'lucide-react';
 
-export const revalidate = 60;
+// One hour. Saves and the automation refresh the listing straight away; the hour is only the
+// longest a post scheduled for a future time can wait before it shows up.
+const INDEX_REVALIDATE_SECONDS = 3600;
+export const revalidate = 3600;
 
 export const metadata = buildMetadata({
   title: 'The Revue Blog',
@@ -73,10 +76,10 @@ async function loadBlogIndex(page: number, category: string, q: string) {
 
 /**
  * The page itself is dynamic (it reads ?page, ?category, ?q), so the data is cached instead.
- * Refreshed every 60 seconds, the same window the page's `revalidate` asks for.
+ * Refreshed every hour, or sooner when a save calls `revalidateTag('posts')`.
  */
 const loadBlogIndexCached = unstable_cache(loadBlogIndex, ['blog-index'], {
-  revalidate: 60,
+  revalidate: INDEX_REVALIDATE_SECONDS,
   tags: ['posts'],
 });
 

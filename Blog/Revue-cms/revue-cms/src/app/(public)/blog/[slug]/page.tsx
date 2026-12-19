@@ -10,7 +10,15 @@ import { ShareButtons } from '@/components/site/share-buttons';
 import { TableOfContents } from '@/components/site/toc';
 import { InlineCTA, NewsletterCTA } from '@/components/site/cta';
 
-export const revalidate = 60;
+// One day. Saving a post in the CMS and the automation both revalidate its page straight away,
+// so this only limits how often crawlers can make the page query Supabase again.
+export const revalidate = 86400;
+
+// Only the columns this page renders. `content_json` (the editor's copy of the body) is left
+// out on purpose: it doubles the size of every response and the public page never uses it.
+// Keep this as one string literal: Supabase works out the row type from it.
+const POST_COLUMNS =
+  'id,title,slug,excerpt,content_html,featured_image,published_at,updated_at,author_id,category_id,meta_title,meta_description,focus_keyword,canonical_url,og_image,robots,schema_type,faqs,reading_time';
 
 // ---------- Static params (ISR) ----------
 // Nothing is pre-built at deploy time: each article is rendered on its first visit and then
@@ -27,7 +35,7 @@ export async function generateStaticParams() {
 const getPublishedPost = cache(async (slug: string) => {
   const supabase = createAnonClient();
   const { data } = await supabase
-    .from('posts').select('*').eq('slug', slug).eq('status', 'published').maybeSingle();
+    .from('posts').select(POST_COLUMNS).eq('slug', slug).eq('status', 'published').maybeSingle();
   return data;
 });
 
@@ -59,8 +67,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   const supabase = createAnonClient();
 
   const [{ data: author }, { data: category }, { data: tags }, { data: related }] = await Promise.all([
-    post.author_id ? supabase.from('authors').select('*').eq('id', post.author_id).single() : Promise.resolve({ data: null }),
-    post.category_id ? supabase.from('categories').select('*').eq('id', post.category_id).single() : Promise.resolve({ data: null }),
+    post.author_id ? supabase.from('authors').select('name,slug,avatar_url,bio').eq('id', post.author_id).single() : Promise.resolve({ data: null }),
+    post.category_id ? supabase.from('categories').select('name,slug').eq('id', post.category_id).single() : Promise.resolve({ data: null }),
     supabase
       .from('post_tags')
       .select('tags(name,slug)')

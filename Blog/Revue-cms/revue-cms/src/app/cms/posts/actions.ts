@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { CMS_DELETE_BLOCKED_MESSAGE, isCmsAgentEmail } from '@/lib/cms-auth';
@@ -88,7 +88,9 @@ function revalidatePosts(slugs: Array<string | null | undefined>) {
   revalidatePath('/cms/posts');
   revalidatePath('/cms');
   revalidatePath('/blog');
+  revalidateTag('posts'); // the cached blog listing data
   revalidatePath('/sitemap.xml');
+  revalidatePath('/rss.xml');
   for (const slug of slugs) {
     if (slug) revalidatePath(`/blog/${slug}`);
   }

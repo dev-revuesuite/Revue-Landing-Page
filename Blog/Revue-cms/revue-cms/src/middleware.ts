@@ -6,11 +6,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static, _next/image, favicon, images, robots, sitemap, rss
-     */
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|rss.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
-  ],
+  // Only the signed-in area needs a session. The public blog, feeds and cron routes skip the
+  // middleware, so visitors and crawlers never trigger a session check.
+  matcher: ['/cms', '/cms/:path*', '/login'],
 };

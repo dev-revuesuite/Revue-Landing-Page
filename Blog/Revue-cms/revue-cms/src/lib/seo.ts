@@ -52,7 +52,17 @@ export function buildMetadata(s: SeoInput): Metadata {
 
 /* ---------- JSON-LD generators ---------- */
 
-export function articleJsonLd(post: Post, author?: Author | null, category?: Category | null) {
+type ArticleJsonLdPost = Pick<
+  Post,
+  | 'schema_type' | 'title' | 'meta_description' | 'excerpt' | 'og_image' | 'featured_image'
+  | 'published_at' | 'updated_at' | 'slug' | 'focus_keyword'
+>;
+
+export function articleJsonLd(
+  post: ArticleJsonLdPost,
+  author?: Pick<Author, 'name' | 'slug'> | null,
+  category?: Pick<Category, 'name'> | null,
+) {
   return {
     '@context': 'https://schema.org',
     '@type': post.schema_type || 'Article',
